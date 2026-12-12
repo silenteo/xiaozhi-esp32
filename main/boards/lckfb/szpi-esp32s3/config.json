@@ -11,7 +11,7 @@
                 "CONFIG_USE_CUSTOM_WAKE_WORD=y",
                 "CONFIG_CUSTOM_WAKE_WORD=\"shi er shi er\"",
                 "CONFIG_CUSTOM_WAKE_WORD_DISPLAY=\"十二十二\"",
-                "CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=15",
+                "CONFIG_CUSTOM_WAKE_WORD_THRESHOLD=14",
                 "CONFIG_OTA_URL=\"http://192.168.1.50:8003/xiaozhi/ota/\""
             ]
         }
