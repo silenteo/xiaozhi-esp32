@@ -6,7 +6,7 @@ on:
 
 jobs:
   heal:
-    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    if: "!contains(github.event.head_commit.message, '[skip-restore]')"
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -14,14 +14,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Restore original build.py and apply patch
+      - name: Restore original build.py and apply scoped patch
         run: |
-          git show 2b1536d6b37f58182489cfda95e3c22007dbd808:scripts/build.py > scripts/build.py
+          set -e
+          CUR=$(wc -c < scripts/build.py)
+          echo "current build.py bytes: $CUR"
+          if [ "$CUR" -gt 50000 ]; then
+            echo "build.py already restored; nothing to do"
+            exit 0
+          fi
+          git cat-file -p 2b1536d6b37f58182489cfda95e3c22007dbd808 > scripts/build.py
+          echo "restored bytes: $(wc -c < scripts/build.py)"
           python3 - <<'PYEOF'
           p='scripts/build.py'
           s=open(p,encoding='utf-8').read()
+          assert '"CONFIG_USE_CUSTOM_WAKE_WORD=y",' in s, 'anchor1 missing'
           s=s.replace('"CONFIG_USE_CUSTOM_WAKE_WORD=y",','"CONFIG_USE_CUSTOM_WAKE_WORD=n",',1)
           a='    normalized = wake_word.strip().casefold().replace("-", "_")\n'
+          assert a in s, 'anchor2 missing'
           b=('    if normalized == "custom":\n'
              '        return "custom", [\n'
              '            "CONFIG_WAKE_WORD_DISABLED=n",\n'
@@ -29,24 +39,24 @@ jobs:
              '            "CONFIG_USE_AFE_WAKE_WORD=n",\n'
              '            "CONFIG_USE_CUSTOM_WAKE_WORD=y",\n'
              '        ], ["CONFIG_USE_CUSTOM_WAKE_WORD"]\n')
-          assert a in s
           s=s.replace(a,a+b,1)
           o=('        if requested_wake_word is None:\n'
              '            requested_wake_word = "disabled"\n'
              '            if wake_word_supported:\n')
+          assert o in s, 'anchor3 missing'
           n=('        if requested_wake_word is None:\n'
              '            if _sdkconfig_assignments(build_sdkconfig_append).get("CONFIG_USE_CUSTOM_WAKE_WORD") == "y":\n'
              '                requested_wake_word = "custom"\n'
              '            else:\n'
              '                requested_wake_word = "disabled"\n'
              '            if requested_wake_word == "disabled" and wake_word_supported:\n')
-          assert o in s
           s=s.replace(o,n,1)
           open(p,'w',encoding='utf-8').write(s)
           print('healed', len(s))
           PYEOF
+          python3 -m py_compile scripts/build.py
           git config user.name silenteo
           git config user.email 6699024@qq.com
           git add scripts/build.py
-          git commit -m "fix: restore build.py with scoped custom wake word [skip ci]" || echo "no changes"
+          git commit -m "fix: restore build.py with scoped custom wake word [skip-restore]" || echo "no changes"
           git push
