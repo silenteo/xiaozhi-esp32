@@ -1,0 +1,51 @@
+name: Heal build.py
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  heal:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore original build.py and apply patch
+        run: |
+          git show 2b1536d6b37f58182489cfda95e3c22007dbd808:scripts/build.py > scripts/build.py
+          python3 - <<'PYEOF'
+          p='scripts/build.py'
+          s=open(p,encoding='utf-8').read()
+          s=s.replace('"CONFIG_USE_CUSTOM_WAKE_WORD=y",','"CONFIG_USE_CUSTOM_WAKE_WORD=n",',1)
+          a='    normalized = wake_word.strip().casefold().replace("-", "_")\n'
+          b=('    if normalized == "custom":\n'
+             '        return "custom", [\n'
+             '            "CONFIG_WAKE_WORD_DISABLED=n",\n'
+             '            "CONFIG_USE_ESP_WAKE_WORD=n",\n'
+             '            "CONFIG_USE_AFE_WAKE_WORD=n",\n'
+             '            "CONFIG_USE_CUSTOM_WAKE_WORD=y",\n'
+             '        ], ["CONFIG_USE_CUSTOM_WAKE_WORD"]\n')
+          assert a in s
+          s=s.replace(a,a+b,1)
+          o=('        if requested_wake_word is None:\n'
+             '            requested_wake_word = "disabled"\n'
+             '            if wake_word_supported:\n')
+          n=('        if requested_wake_word is None:\n'
+             '            if _sdkconfig_assignments(build_sdkconfig_append).get("CONFIG_USE_CUSTOM_WAKE_WORD") == "y":\n'
+             '                requested_wake_word = "custom"\n'
+             '            else:\n'
+             '                requested_wake_word = "disabled"\n'
+             '            if requested_wake_word == "disabled" and wake_word_supported:\n')
+          assert o in s
+          s=s.replace(o,n,1)
+          open(p,'w',encoding='utf-8').write(s)
+          print('healed', len(s))
+          PYEOF
+          git config user.name silenteo
+          git config user.email 6699024@qq.com
+          git add scripts/build.py
+          git commit -m "fix: restore build.py with scoped custom wake word" || echo "no changes"
+          git push
