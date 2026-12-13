@@ -6,6 +6,7 @@ on:
 
 jobs:
   heal:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -47,5 +48,5 @@ jobs:
           git config user.name silenteo
           git config user.email 6699024@qq.com
           git add scripts/build.py
-          git commit -m "fix: restore build.py with scoped custom wake word" || echo "no changes"
+          git commit -m "fix: restore build.py with scoped custom wake word [skip ci]" || echo "no changes"
           git push
